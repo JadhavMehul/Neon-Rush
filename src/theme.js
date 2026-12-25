@@ -3,13 +3,13 @@
 import * as THREE from 'three';
 
 export const ZONE_THEMES = [
-  { name: 'CIRRUS DOCK', lane: 0x2f8bff, edge: 0x6fe9ff, base: 0x0c1757, railA: 0x3ff0ff, railB: 0xffae1f, trim: 0xffc400,
+  { name: 'CIRRUS DOCK', lane: 0x5fb4ff, edge: 0x8ff0ff, base: 0x1e33a6, railA: 0x3ff0ff, railB: 0xffae1f, trim: 0xffc400,
     skyTop: 0x2f7fe0, skyHor: 0xd6f1ff, fog: 0xc6e6ff, accent: 0x39d7ff, rings: 1 },
-  { name: 'TEAL REACH', lane: 0x14e0c8, edge: 0x8ffff0, base: 0x0a2350, railA: 0x2fffe0, railB: 0xffc43a, trim: 0xffd000,
+  { name: 'TEAL REACH', lane: 0x3ff0dc, edge: 0xa8fff4, base: 0x124a8a, railA: 0x2fffe0, railB: 0xffc43a, trim: 0xffd000,
     skyTop: 0x2a92c8, skyHor: 0xd8fff7, fog: 0xc8f2ec, accent: 0x2fffd2, rings: 2 },
-  { name: 'VIOLET SPAN', lane: 0x7b6dff, edge: 0xc8b8ff, base: 0x14135a, railA: 0xb48cff, railB: 0xffa52f, trim: 0xffbe1a,
+  { name: 'VIOLET SPAN', lane: 0xa597ff, edge: 0xd8ccff, base: 0x2a2596, railA: 0xb48cff, railB: 0xffa52f, trim: 0xffbe1a,
     skyTop: 0x5476de, skyHor: 0xe6e6ff, fog: 0xd4d8ff, accent: 0xb98cff, rings: 2 },
-  { name: 'GOLD HARBOR', lane: 0x3fa9ff, edge: 0xffe6a0, base: 0x0f1a52, railA: 0x56dcff, railB: 0xffd24a, trim: 0xffd84a,
+  { name: 'GOLD HARBOR', lane: 0x6cc4ff, edge: 0xffe6a0, base: 0x1e3696, railA: 0x56dcff, railB: 0xffd24a, trim: 0xffd84a,
     skyTop: 0x3a7fd0, skyHor: 0xfff0d6, fog: 0xf0e6d8, accent: 0xffcf4a, rings: 3 },
 ];
 

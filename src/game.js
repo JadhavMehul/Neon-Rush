@@ -25,7 +25,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1800);
     // bright sci-fi daylight: haze, sky/ground bounce and a strong sun
-    this.scene.fog = new THREE.FogExp2(Theme.c.fog.getHex(), 0.0034);
+    this.scene.fog = new THREE.FogExp2(Theme.c.fog.getHex(), 0.0018);
     this.scene.add(new THREE.HemisphereLight(0xd8efff, 0x3a4c7a, 1.5));
     const sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
     sun.position.set(30, 60, 20);
@@ -699,21 +699,24 @@ export class Game {
     const fr = this.fr2;
     // smooth in track space (lateral + distance), never in world space, so it can't lag at speed
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
-    if (snap || this.camX === undefined) { this.camX = p.x * 0.85; this.camBack = 4.6 + sn * 1.2; }
-    this.camX += (p.x * 0.85 - this.camX) * k;
-    this.camBack += (4.6 + sn * 1.2 - this.camBack) * Math.min(1, dt * 3);
-    this.track.point(p.s - this.camBack, this.camX, 1.95 + sn * 0.25, this.v1, fr);
+    // tight chase cam: just behind and above the rider, bike fills the lower part of the screen
+    const back = 3.7 + sn * 0.5;
+    if (snap || this.camX === undefined) { this.camX = p.x * 0.9; this.camBack = back; }
+    this.camX += (p.x * 0.9 - this.camX) * k;
+    this.camBack += (back - this.camBack) * Math.min(1, dt * 3);
+    this.track.point(p.s - this.camBack, this.camX, 2.55 + sn * 0.1, this.v1, fr);
     cam.position.copy(this.v1);
     this.camUp.lerp(fr.up, snap ? 1 : 1 - Math.exp(-dt * 4)).normalize();
     cam.up.copy(this.camUp);
-    this.track.point(p.s + 12, this.camX * 0.8, 0.85, this.v2, fr);
+    this.track.point(p.s + 18, this.camX * 0.9, -0.5, this.v2, fr);
     if (this.shake > 0.01) {
       cam.position.x += (Math.random() - 0.5) * this.shake * 0.5;
       cam.position.y += (Math.random() - 0.5) * this.shake * 0.5;
     }
     cam.lookAt(this.v2);
     const boosting = p.nitroOn || p.boost > 0;
-    const targetFov = 66 + sn * 10 + (boosting ? 10 : 0) + this.fovPunch;
+    const baseFov = cam.aspect < 1 ? 70 : 56;   // portrait phones need a taller view
+    const targetFov = baseFov + sn * 6 + (boosting ? 9 : 0) + this.fovPunch;
     cam.fov += (targetFov - cam.fov) * (snap ? 1 : Math.min(1, dt * 4));
     cam.updateProjectionMatrix();
 

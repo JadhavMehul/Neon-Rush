@@ -19,21 +19,23 @@ import { Theme } from './theme.js';
 export const STEP = 2;                 // metres between spline samples
 export const LANE_W = 3.4;
 export const HALF_W = (LANES * LANE_W) / 2;   // driveable half width (lanes only)
+export const WALL_W = 2.2;                    // half-pipe wall beyond the outer lane
+export const WALL_X = HALF_W + WALL_W;
 export const CURB_W = 0.8;
-export const RAIL_X = HALF_W + CURB_W;        // guardrail line
+export const RAIL_X = WALL_X + CURB_W;        // guardrail line (on top of the wall)
 export const OUTER = RAIL_X + 4.4;            // outer edge of the service shoulder
-// U-shaped cross-section: lanes curve upward towards the rails like a shallow bowl
-export const BOWL_RISE = 1.9;          // metres the road edge sits above the centre
-const BOWL_POW = 2.2;
-export function bowlHeight(x) { const a = Math.min(1, Math.abs(x) / HALF_W); return BOWL_RISE * Math.pow(a, BOWL_POW); }
+// Half-pipe cross-section: flat middle, lanes curving up into steep walls (~4.6 m high)
+export const BOWL_RISE = 2.4;          // height at the outer lane edge
+const BOWL_POW = 2.8;
+export function bowlHeight(x) { const a = Math.min(Math.abs(x), WALL_X) / HALF_W; return BOWL_RISE * Math.pow(a, BOWL_POW); }
 export function bowlSlope(x) {  // dh/dx
   const ax = Math.abs(x);
-  if (ax >= HALF_W) return 0;
+  if (ax >= WALL_X) return 0;
   return Math.sign(x) * BOWL_RISE * BOWL_POW * Math.pow(ax / HALF_W, BOWL_POW - 1) / HALF_W;
 }
 const CHUNK = 30;                      // samples per chunk
 export const CHUNK_LEN = CHUNK * STEP; // 60 m
-const AHEAD = 420;                     // metres streamed in front of the player (fades into haze)
+const AHEAD = 650;                     // metres streamed ahead (long climbs stay visible)
 const BEHIND = 60;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -57,24 +59,29 @@ const ROAD_VS = /* glsl */`
 const ROAD_FS = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
-  uniform float uTime; uniform float uLanes; uniform float uLaneW;
+  uniform float uTime; uniform float uLanes; uniform float uLaneW; uniform float uHalfW;
   uniform vec3 uLane; uniform vec3 uEdge; uniform vec3 uBase; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSunDir;
   varying vec2 vUv; varying vec3 vN; varying vec3 vWPos;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   void main() {
-    float across = vUv.x * uLanes;           // 0..lanes
+    float xm = vUv.x;                         // metres from the centreline
+    float ax = abs(xm);
+    float inLanes = 1.0 - step(uHalfW, ax);
+    float across = (xm + uHalfW) / uLaneW;    // 0..lanes
     float lf = fract(across);
     float mFromDiv = min(lf, 1.0 - lf) * uLaneW;                 // metres to nearest lane boundary
     float inner = step(0.5, across) * step(across, uLanes - 0.5);
-    float dash = step(0.42, fract(vUv.y / 10.0));
-    float divider = (1.0 - smoothstep(0.07, 0.13, mFromDiv)) * dash * inner;
-    // twin longitudinal guide stripes inside every lane, with pulses scrolling towards the rider
-    float g = abs(abs(lf - 0.5) * uLaneW - 1.15);
-    float guide = 1.0 - smoothstep(0.015, 0.05, g);
-    float pulse = 0.25 + 0.75 * pow(fract(vUv.y / 26.0 + uTime * 1.4), 8.0);
-    // solid glowing edge line
-    float mFromEdge = min(vUv.x, 1.0 - vUv.x) * uLanes * uLaneW;
-    float edge = 1.0 - smoothstep(0.12, 0.22, mFromEdge);
+    // thin continuous lane lines
+    float divider = (1.0 - smoothstep(0.045, 0.09, mFromDiv)) * inner;
+    // twin thin guide lines inside every lane, with light pulses streaming past
+    float g = abs(abs(lf - 0.5) * uLaneW - 1.0);
+    float guide = (1.0 - smoothstep(0.012, 0.04, g)) * inLanes;
+    float pulse = 0.35 + 0.65 * pow(fract(vUv.y / 22.0 + uTime * 1.6), 6.0);
+    // glowing line where the lanes meet the walls, plus streaks running along the walls
+    float mFromEdge = abs(ax - uHalfW);
+    float edge = 1.0 - smoothstep(0.1, 0.2, mFromEdge);
+    float wallD = ax - uHalfW;
+    float wall = step(0.0, wallD) * (1.0 - smoothstep(0.02, 0.06, abs(fract(wallD / 0.7) - 0.5) * 0.7 - 0.3));
     // asphalt-glass base with subtle panels
     vec2 cell = floor(vec2(across * 2.0, vUv.y / 6.0));
     float panel = 0.85 + 0.15 * hash(cell);
@@ -86,13 +93,17 @@ const ROAD_FS = /* glsl */`
     float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     vec3 R = reflect(-V, N);
     vec3 sky = mix(uSkyHor, uSkyTop, clamp(R.y * 1.6, 0.0, 1.0));
-    col = mix(col, sky * 0.55, fres * 0.4);
-    col += min(pow(max(dot(R, uSunDir), 0.0), 120.0) * 0.22, 0.25);
+    col = mix(col, sky * 0.45, fres * 0.18);
+    col += min(pow(max(dot(R, uSunDir), 0.0), 160.0) * 0.12, 0.12);
+    // soft blue halo around every line (gives the saturated neon look)
+    float halo = (1.0 - smoothstep(0.0, 0.45, mFromDiv)) * inner + (1.0 - smoothstep(0.0, 0.3, g)) * inLanes * 0.6;
+    col += uLane * halo * 0.22;
     // emissive lines (HDR > 1 so bloom catches them)
-    col += uLane * divider * 2.4;
-    col += uLane * guide * pulse * 1.3;
+    col += uLane * divider * 1.8;
+    col += uLane * guide * pulse * 1.1;
     col += uEdge * edge * 2.6;
-    col += uEdge * fres * 0.25 * (1.0 - smoothstep(0.0, 2.5, mFromEdge));   // fresnel edge glow
+    col += uLane * wall * 0.9;
+    col += uEdge * fres * 0.12 * (1.0 - smoothstep(0.0, 2.5, mFromEdge));   // fresnel edge glow
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -137,7 +148,7 @@ export class Track {
     this.roadMat = new THREE.ShaderMaterial({
       vertexShader: ROAD_VS, fragmentShader: ROAD_FS, fog: true,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-        uTime: { value: 0 }, uLanes: { value: LANES }, uLaneW: { value: LANE_W },
+        uTime: { value: 0 }, uLanes: { value: LANES }, uLaneW: { value: LANE_W }, uHalfW: { value: HALF_W },
         uLane: { value: null }, uEdge: { value: null }, uBase: { value: null },
         uSkyTop: { value: null }, uSkyHor: { value: null }, uSunDir: { value: new THREE.Vector3(0.3, 0.6, -0.75).normalize() },
       }]),
@@ -237,12 +248,12 @@ export class Track {
     if (sg.left <= 0) {
       sg.fromYR = sg.toYR; sg.fromP = sg.toP;
       // long, gentle sweeping bends (large radius) with plenty of straight-ish running
-      if (Math.random() < 0.3) sg.toYR = 0;
-      else sg.toYR = (Math.random() < 0.5 ? -1 : 1) * rand(1 / 900, 1 / 380);
+      if (Math.random() < 0.25) sg.toYR = 0;
+      else sg.toYR = (Math.random() < 0.5 ? -1 : 1) * rand(1 / 600, 1 / 250);
       // long U-shaped valleys: alternate dips and climbs so the road ahead rises into view
       const climb = sg.fromP <= 0 ? 1 : -1;
-      sg.toP = THREE.MathUtils.clamp(climb * rand(0.1, 0.22) - this.pos.y * 0.0015, -0.2, 0.24);
-      sg.len = sg.left = rand(220, 420);
+      sg.toP = THREE.MathUtils.clamp(climb * rand(0.14, 0.3) - this.pos.y * 0.0012, -0.26, 0.32);
+      sg.len = sg.left = rand(200, 380);
     }
     const k = smooth(1 - sg.left / sg.len);
     this.yawRate = THREE.MathUtils.lerp(sg.fromYR, sg.toYR, k);
@@ -339,10 +350,10 @@ export class Track {
     for (let k = 0; k < n; k++) {
       const s = this.samples[i0 + k], dist = (i0 + k) * STEP;
       for (let j = 0; j < m; j++) {
-        const [x, h] = profile[j];
+        const [x, h, uOverride] = profile[j];
         v.copy(s.pos).addScaledVector(s.right, x).addScaledVector(s.up, h + bowlHeight(x));
         pos.set([v.x, v.y, v.z], (k * m + j) * 3);
-        const across = j / (m - 1), along = dist / vScale;
+        const across = uOverride !== undefined ? uOverride : j / (m - 1), along = dist / vScale;
         uv.set(swapUV ? [along, across] : [across, along], (k * m + j) * 2);
       }
     }
@@ -385,10 +396,10 @@ export class Track {
     const add = (o) => { group.add(o); return o; };
 
     // --- merged static geometry -------------------------------------------------------
-    const roadProfile = Array.from({ length: 21 }, (_, j) => [-HALF_W + (2 * HALF_W * j) / 20, 0]);
+    const roadProfile = Array.from({ length: 41 }, (_, j) => { const x = -WALL_X + (2 * WALL_X * j) / 40; return [x, 0, x]; });
     add(new THREE.Mesh(this.ribbon(i0, i1, roadProfile, 1), this.roadMat));
     // hazard curbs (outer face, top, inner face) on both sides
-    const curbL = [[-RAIL_X, -0.05], [-RAIL_X, 0.16], [-HALF_W, 0.16], [-HALF_W, 0]];
+    const curbL = [[-RAIL_X, -0.05], [-RAIL_X, 0.16], [-WALL_X, 0.16], [-WALL_X, 0]];
     const curbR = curbL.map(([x, h]) => [-x, h]).reverse();
     add(new THREE.Mesh(mergeGeometries([this.ribbon(i0, i1, curbL, 2.2, true), this.ribbon(i0, i1, curbR, 2.2, true)]), this.curbMat));
     // service shoulder + outer lip + underside (one ribbon per side, merged)
@@ -404,7 +415,7 @@ export class Track {
 
     // --- instanced props ----------------------------------------------------------------
     const M = () => new THREE.Matrix4();
-    const posts = [], poles = [], pods = [], bbs = [], bbLegs = [], rings = [], arches = [], towers = [];
+    const posts = [], poles = [], pods = [], bbs = [], bbLegs = [], towers = [];
     const bbTiles = [];
     for (let k = 0; k < CHUNK; k += 2) for (const sx of [-1, 1]) posts.push(this.propMatrix(i0 + k, sx * (RAIL_X - 0.05), 0, M()));
     // segmented light pylons, alternating sides, outside the guardrail
@@ -426,18 +437,6 @@ export class Track {
         bbLegs.push(legM);
       }
     }
-    // orbital rings — density follows the zone theme
-    const density = Theme.current.rings;
-    const every = Math.max(1, 4 - density);
-    if (ci > 1 && ci % every === 0) {
-      const count = density >= 3 ? 2 + (Math.random() < 0.5 ? 1 : 0) : density;
-      for (let r = 0; r < count; r++) {
-        const k = 6 + r * 7;
-        rings.push(this.propMatrix(i0 + k, 0, rand(-1, 3), M(), rand(-0.25, 0.25), null, rand(-0.15, 0.15)));
-      }
-    }
-    // twin megastructure arches every few chunks
-    if (ci > 1 && ci % 4 === 2) for (const k of [12, 15]) arches.push(this.propMatrix(i0 + k, 0, -0.05, M()));
     // distant vertical city towers (only where no road passes nearby)
     if (ci > 0) {
       for (let tIdx = 0; tIdx < 4; tIdx++) {
@@ -475,8 +474,6 @@ export class Track {
       bb.userData.ownGeo = true;
       add(prop('bbLeg', this.steelMat, bbLegs));
     }
-    if (rings.length) { add(prop('ring', this.silverMat, rings)); add(prop('ringGlow', this.accentMat, rings)); }
-    if (arches.length) { add(prop('arch', this.silverMat, arches)); add(prop('archGlow', this.accentMat, arches)); }
     if (towers.length) add(prop('tower', this.towerMat, towers));
 
     this.group.add(group);

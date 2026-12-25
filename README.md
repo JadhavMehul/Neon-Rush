@@ -43,8 +43,8 @@ immediately so everything is testable.
 - **Spline:** centreline integrated every 2 m from curvature, pitch and bank, so samples are arc-length spaced. Positions between samples are Catmull-Rom interpolated.
 - **Streaming:** 60 m chunks, 420 m ahead (fades into haze), recycled 60 m behind.
 - **Query API:** `getPointAt(d)`, `getTangentAt(d)`, `getUpAndBankAt(d)`, `laneToWorldPosition(d, lane, height)`, `Track.laneOffset(lane)`, `getAnchor(segmentIndex, t, laneOffset)`.
-- **Per chunk:** merged ribbons (glass-asphalt road shader, hazard curbs, service shoulder, energy rails) plus InstancedMeshes for posts, light pylons, thruster pods, billboards (single atlas), orbital rings, arches and distant towers.
-- **Zone themes:** `ZONE_THEMES` in `src/theme.js`. Colours blend over 2.5 s when you pass a gate, and ring density increases each zone.
+- **Per chunk:** merged ribbons (half-pipe road with steep walls and continuous lane lines, hazard curbs, service shoulder, energy rails) plus InstancedMeshes for posts, light pylons, thruster pods, billboards (single atlas) and distant towers. The only rings are the zone gates.
+- **Zone themes:** `ZONE_THEMES` in `src/theme.js`. Colours blend over 2.5 s when you pass a gate.
 - **Optional GLB props:** put files in `public/models/`, then call e.g. `game.track.loadGLBProp('pod', 'models/pod.glb')` (see `src/main.js`). Author models in metres, +Y up, facing -Z.
 
 ## Code map
