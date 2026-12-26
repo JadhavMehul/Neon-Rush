@@ -94,13 +94,41 @@
       <label class="row">GRAPHICS
         <select id="setQuality"><option value="high">HIGH (glow)</option><option value="low">LOW (fast)</option></select>
       </label>
-      <div class="controls-help">
+      <label class="row touch-only">TOUCH CONTROLS
+        <select id="setControls"><option value="swipe">SWIPE</option><option value="buttons">BUTTONS</option></select>
+      </label>
+      <div class="row touch-only">CONTROLS LAYOUT <button id="btnLayout" class="btn-sec btn-inline">ADJUST</button></div>
+      <div class="controls-help touch-only">
+        <h4>TOUCH CONTROLS</h4>
+        <p><b>Swipe</b> — swipe left / right to change one lane · NITRO &amp; BRAKE buttons</p>
+        <p><b>Buttons</b> — tap ◀ ▶ to change lanes</p>
+      </div>
+      <div class="controls-help desktop-only">
         <h4>CONTROLS</h4>
         <p><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> or move the mouse — steer</p>
         <p><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> or hold left click — nitro</p>
         <p><kbd>S</kbd> / <kbd>↓</kbd> — brake &nbsp; · &nbsp; <kbd>P</kbd> / <kbd>Esc</kbd> — pause</p>
       </div>
       <p class="credits">NEON RUSH · All art, music and sound generated in code.</p>
+    </div>
+  </section>
+
+  <!-- ============ CONTROLS LAYOUT EDITOR ============ -->
+  <section id="ctrlLayout" class="screen">
+    <div class="le-bar panel">
+      <div class="le-title">DRAG BUTTONS TO MOVE THEM</div>
+      <label>SIZE <input id="leSize" type="range" min="0.6" max="1.5" step="0.05" /></label>
+      <label>OPACITY <input id="leOpacity" type="range" min="0.25" max="1" step="0.05" /></label>
+      <div class="le-actions">
+        <button id="leReset" class="btn-sec">RESET</button>
+        <button id="leDone" class="btn-main">DONE</button>
+      </div>
+    </div>
+    <div class="le-area">
+      <button data-k="tLeft" class="tbtn le-lr">◀</button>
+      <button data-k="tRight" class="tbtn le-lr">▶</button>
+      <button data-k="tBrake" class="tbtn brake">BRAKE</button>
+      <button data-k="tNitro" class="tbtn nitro ready">NITRO</button>
     </div>
   </section>
 
@@ -147,6 +175,7 @@
       <h2>PAUSED</h2>
       <button id="btnResume" class="btn-main">RESUME</button>
       <button id="btnRestart" class="btn-sec">RESTART</button>
+      <button id="btnPauseLayout" class="btn-sec touch-only">ADJUST CONTROLS LAYOUT</button>
       <button id="btnQuit" class="btn-sec">QUIT TO LOBBY</button>
     </div>
   </section>

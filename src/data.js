@@ -60,7 +60,7 @@ function defaults() {
     bikeUp: {},          // id -> [p,h,b,s]
     shop: {},            // id -> level
     adClaimedAt: 0,
-    settings: { music: 0.6, sfx: 0.8, mouse: true, quality: 'high' },
+    settings: { music: 0.6, sfx: 0.8, mouse: true, quality: 'high', controls: 'swipe', layout: { size: 1, opacity: 1, pos: null } },
   };
 }
 

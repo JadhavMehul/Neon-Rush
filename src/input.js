@@ -7,6 +7,8 @@ export const Input = {
   touch: { left: false, right: false, nitro: false, brake: false },
   laneQueue: 0,       // discrete lane changes requested by taps / key presses
   mouseEnabled: true,
+  touchMode: 'swipe', // 'swipe' (one swipe = one lane) or 'buttons' (on-screen buttons only)
+  _swipe: null,
   onPause: null,
   _lastMouse: { x: 0, y: 0 },
 
@@ -34,16 +36,32 @@ export const Input = {
     window.addEventListener('mouseup', () => { this.mouseDown = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // touch-drag on the canvas steers (always on for touch screens)
-    const onTouch = (e) => {
-      const t = e.touches[0];
-      if (!t) return;
-      this.mouseX = this.mapX(t.clientX);
-      this.pointerSteer = true;
+    // swipe mode: each horizontal swipe on the canvas moves exactly one lane.
+    // Tracks a single finger by id so a thumb held on NITRO/BRAKE doesn't interfere.
+    const find = (list, id) => { for (const t of list) if (t.identifier === id) return t; return null; };
+    canvas.addEventListener('touchstart', (e) => {
       e.preventDefault();
-    };
-    canvas.addEventListener('touchstart', onTouch, { passive: false });
-    canvas.addEventListener('touchmove', onTouch, { passive: false });
+      if (this.touchMode !== 'swipe' || this._swipe) return;
+      const t = e.changedTouches[0];
+      this._swipe = { id: t.identifier, x: t.clientX, y: t.clientY, fired: false };
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const s = this._swipe;
+      if (!s || s.fired) return;
+      const t = find(e.changedTouches, s.id);
+      if (!t) return;
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      const min = Math.max(24, Math.min(window.innerWidth, window.innerHeight) * 0.05);
+      if (Math.abs(dx) >= min && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        s.fired = true; // one lane per swipe; lift the finger to swipe again
+        this.pointerSteer = false;
+        this.laneQueue = Math.sign(dx);
+      }
+    }, { passive: false });
+    const end = (e) => { if (this._swipe && find(e.changedTouches, this._swipe.id)) this._swipe = null; };
+    canvas.addEventListener('touchend', end);
+    canvas.addEventListener('touchcancel', end);
   },
 
   mapX(clientX) {

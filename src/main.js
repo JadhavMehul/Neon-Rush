@@ -10,13 +10,14 @@ import { Input } from './input.js';
 import { HUD } from './hud.js';
 import { Game } from './game.js';
 import { buildBike, buildGarage, disposeObject, loadBikeModel } from './models.js';
+import { applyLayout, initLayoutEditor, LAYOUT_DEFAULT } from './touchlayout.js';
 import {
   BIKES, STAT_NAMES, MAX_STAT_UPGRADE, statUpgradeCost, SHOP_ITEMS, shopCost, Save, bikeById, AD_ENERGY, AD_COOLDOWN_MS,
 } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en-US');
-const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || location.search.includes('touch');
 if (isTouch) document.body.classList.add('touch-device');
 
 // ------------------------------------------------------------------ renderer
@@ -299,7 +300,34 @@ function bindSettings() {
   const s = Save.d.settings;
   $('setMusic').value = s.music; $('setSfx').value = s.sfx; $('setMouse').checked = s.mouse; $('setQuality').value = s.quality;
   Audio.setMusic(s.music); Audio.setSfx(s.sfx); Input.mouseEnabled = s.mouse;
+  $('setControls').value = s.controls;
+  applyControls();
 }
+function applyControls() {
+  const s = Save.d.settings;
+  Input.touchMode = s.controls;
+  document.body.classList.toggle('ctrl-swipe', isTouch && s.controls === 'swipe');
+  if (isTouch) applyLayout(document.querySelector('#hud .touch'), { ...LAYOUT_DEFAULT, ...s.layout }, (k) => $(k));
+}
+window.addEventListener('resize', () => applyControls());
+$('setControls').addEventListener('change', (e) => { Save.d.settings.controls = e.target.value; applyControls(); Save.write(); });
+const layoutEditor = initLayoutEditor({
+  root: $('ctrlLayout'),
+  get: () => ({ ...LAYOUT_DEFAULT, ...Save.d.settings.layout }),
+  save: (l) => { Save.d.settings.layout = l; Save.write(); applyControls(); },
+  onDone: () => { document.body.classList.remove('editing-layout'); showScreen(layoutReturn); },
+  swipeMode: () => Save.d.settings.controls === 'swipe',
+});
+let layoutReturn = 'settings';
+function openLayoutEditor(from) {
+  click();
+  layoutReturn = from;
+  document.body.classList.add('editing-layout'); // hide the live HUD buttons behind the editor
+  showScreen('ctrlLayout');
+  layoutEditor.open();
+}
+$('btnLayout').addEventListener('click', () => openLayoutEditor('settings'));
+$('btnPauseLayout').addEventListener('click', () => openLayoutEditor('pause'));
 $('setMusic').addEventListener('input', (e) => { Save.d.settings.music = +e.target.value; Audio.setMusic(+e.target.value); });
 $('setSfx').addEventListener('input', (e) => { Save.d.settings.sfx = +e.target.value; Audio.setSfx(+e.target.value); });
 $('setMouse').addEventListener('change', (e) => { Save.d.settings.mouse = e.target.checked; Input.mouseEnabled = e.target.checked; if (!e.target.checked) Input.pointerSteer = false; });
@@ -336,7 +364,7 @@ function setPause(p) {
   game.setPaused(p);
   if (p) showScreen('pause'); else { document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active')); currentScreen = 'race'; }
 }
-Input.onPause = () => setPause(!game.paused);
+Input.onPause = () => { if (currentScreen !== 'ctrlLayout') setPause(!game.paused); };
 $('btnPause').addEventListener('click', () => { click(); setPause(true); });
 $('btnResume').addEventListener('click', () => { click(); setPause(false); });
 $('btnRestart').addEventListener('click', () => { click(); game.paused = false; Platform.gameplayStop(); startRace(); });
