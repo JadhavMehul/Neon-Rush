@@ -67,52 +67,221 @@ export function buildRider(color) {
   return r;
 }
 
-export function buildBike(def, withRider = true) {
+export function buildBike(def, withRider = false) {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(profileGeo(PROFILES[def.shape % PROFILES.length], 0.42), std(def.color, { emissive: def.color, emissiveIntensity: 0.12 }));
-  g.add(body);
-  // dark core/engine block
-  const core = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 1.1), std(0x0d1020, { metalness: 0.9, roughness: 0.35 }));
-  core.position.set(0, 0.42, 0.05); g.add(core);
-  // accent light strips
+  const bodyColor = def.color ?? 0xd47a44;
+  const accentColor = def.accent ?? 0x5ff5ff;
+  const trimColor = 0x7da4b8;
+  const chassisColor = 0xc8d6e2;
+
+  const hullMat = std(bodyColor, { metalness: 0.45, roughness: 0.35, emissive: bodyColor, emissiveIntensity: 0.08 });
+  const trimMat = std(trimColor, { metalness: 0.55, roughness: 0.32 });
+  const strutMat = std(chassisColor, { metalness: 0.5, roughness: 0.35 });
+  const darkMat = std(0x1b2030, { metalness: 0.7, roughness: 0.45 });
+  const canopyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4b1228,
+    emissive: 0x240614,
+    emissiveIntensity: 0.35,
+    metalness: 0.25,
+    roughness: 0.12,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  // 1. Main armored chassis & nose cowling
+  const nose = new THREE.Mesh(
+    profileGeo(
+      [
+        [1.42, 0.54],
+        [1.22, 0.84],
+        [0.45, 0.96],
+        [-0.35, 1.05],
+        [-1.38, 0.92],
+        [-1.48, 0.74],
+        [-0.55, 0.56],
+        [0.65, 0.48],
+      ],
+      0.72,
+      0.05
+    ),
+    hullMat
+  );
+  g.add(nose);
+
+  // Front lip trim
+  const noseLip = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.07, 0.65), trimMat);
+  noseLip.position.set(0, 0.56, -1.12);
+  noseLip.rotation.x = 0.22;
+  g.add(noseLip);
+
+  // 2. Enclosed burgundy canopy
+  const canopyShape = new THREE.Shape();
+  canopyShape.moveTo(1.05, 0.84);
+  canopyShape.quadraticCurveTo(0.85, 1.48, 0.18, 1.54);
+  canopyShape.lineTo(-0.55, 1.46);
+  canopyShape.lineTo(-0.72, 0.96);
+  canopyShape.closePath();
+
+  const canopyGeo = new THREE.ExtrudeGeometry(canopyShape, {
+    depth: 0.66,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.04,
+    bevelSegments: 3,
+  });
+  canopyGeo.translate(0, 0, -0.33);
+  canopyGeo.rotateY(Math.PI / 2);
+  const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+  g.add(canopy);
+
+  // 3. Rear tail fin + glowing cyan ribs
+  const tailGeo = profileGeo(
+    [
+      [-0.55, 0.96],
+      [-1.52, 0.95],
+      [-1.45, 0.76],
+      [-0.62, 0.66],
+    ],
+    0.54,
+    0.03
+  );
+  g.add(new THREE.Mesh(tailGeo, hullMat));
+
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.12), basic(accentColor));
+    rib.position.set(0, 0.87 - i * 0.02, 0.72 + i * 0.17);
+    rib.rotation.x = -0.14;
+    g.add(rib);
+  }
+
+  // 4. Side intake vents & pivot joints
   for (const sx of [-1, 1]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 1.6), basic(def.accent));
-    strip.position.set(sx * 0.29, 0.62, 0); g.add(strip);
+    const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.88, 16), trimMat);
+    pivot.rotation.z = Math.PI / 2;
+    pivot.position.set(sx * 0.15, 0.56, 0.35);
+    g.add(pivot);
+
+    const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.92, 12), darkMat);
+    hubCap.rotation.z = Math.PI / 2;
+    hubCap.position.copy(pivot.position);
+    g.add(hubCap);
+
+    // Side louvered thruster pods
+    const podGroup = new THREE.Group();
+    podGroup.position.set(sx * 0.62, 0.24, 0.42);
+    podGroup.rotation.y = sx * -0.12;
+
+    const podBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.4, 0.95), hullMat);
+    podGroup.add(podBody);
+
+    const nozzle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.22), trimMat);
+    nozzle.position.set(0, -0.02, -0.46);
+    podGroup.add(nozzle);
+
+    const bore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.24), darkMat);
+    bore.position.set(0, -0.02, -0.47);
+    podGroup.add(bore);
+
+    for (let r = 0; r < 5; r++) {
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.43, 0.06), darkMat);
+      louver.position.set(0, 0.02, -0.25 + r * 0.16);
+      podGroup.add(louver);
+    }
+    g.add(podGroup);
   }
-  // windscreen
-  const ws = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.04), new THREE.MeshBasicMaterial({ color: 0x7ff4ff, transparent: true, opacity: 0.45 }));
-  ws.position.set(0, 1.0, -0.85); ws.rotation.x = -0.6; g.add(ws);
-  // hover rings (front & back)
-  const ringGeo = new THREE.TorusGeometry(0.36, 0.05, 10, 28);
-  const ringCol = new THREE.Color(def.color).multiplyScalar(0.7).getHex();
-  const discGeo = new THREE.CircleGeometry(0.3, 20);
-  for (const z of [-1.05, 1.0]) {
-    const ring = new THREE.Mesh(ringGeo, basic(ringCol));
-    ring.rotation.y = Math.PI / 2; ring.position.set(0, 0.4, z); g.add(ring);
-    const disc = new THREE.Mesh(discGeo, basic(0x05070f, { side: THREE.DoubleSide }));
-    disc.rotation.y = Math.PI / 2; disc.position.copy(ring.position); g.add(disc);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.18, 12), basic(def.accent));
-    hub.rotation.z = Math.PI / 2; hub.position.copy(ring.position); g.add(hub);
-  }
-  // exhaust
-  const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.25, 10), basic(def.accent));
-  ex.rotation.x = Math.PI / 2; ex.position.set(0, 0.7, 1.25); g.add(ex);
-  const exGlow = glowSprite(def.accent, 0.9, 0.9); exGlow.position.set(0, 0.7, 1.38); g.add(exGlow);
-  // swept tail wings with light blades (gives the bike a readable silhouette from behind)
-  const bodyMat = std(def.color, { emissive: def.color, emissiveIntensity: 0.12 });
+
+  // 5. Front fender & twin-arm fork
+  const fender = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.62, 0.68, 20, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+    trimMat
+  );
+  fender.rotation.z = Math.PI / 2;
+  fender.rotation.y = Math.PI / 2;
+  fender.position.set(0, 0.44, -1.26);
+  g.add(fender);
+
   for (const sx of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.7), bodyMat);
-    wing.position.set(sx * 0.42, 0.78, 0.85); wing.rotation.z = sx * 0.35; wing.rotation.y = sx * -0.25; g.add(wing);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.05), basic(0xff2244));
-    blade.position.set(sx * 0.44, 0.79, 1.2); blade.rotation.z = sx * 0.35; g.add(blade);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.5), basic(def.accent));
-    fin.position.set(sx * 0.62, 0.92, 0.95); fin.rotation.z = sx * -0.3; g.add(fin);
+    for (const yOff of [0, -0.2]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 1.18), strutMat);
+      arm.position.set(sx * 0.42, 0.56 + yOff, -0.86);
+      arm.rotation.x = yOff === 0 ? 0.32 : 0.44;
+      arm.rotation.y = sx * -0.08;
+      g.add(arm);
+    }
   }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.05), basic(0xff2244));
-  tail.position.set(0, 0.98, 1.18); g.add(tail);
-  // under-glow
-  const ug = glowPlane(def.color, 2.0, 3.4, 0.55); ug.position.y = -0.18; g.add(ug);
-  if (withRider) g.add(buildRider(def.accent));
+
+  // 6. Rear fender arch & swingarm
+  const rearFender = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.56, 0.56, 18, 1, true, Math.PI * 0.1, Math.PI * 0.72),
+    hullMat
+  );
+  rearFender.rotation.z = Math.PI / 2;
+  rearFender.rotation.y = Math.PI / 2;
+  rearFender.position.set(0, 0.42, 1.24);
+  g.add(rearFender);
+
+  for (const sx of [-1, 1]) {
+    const swing = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.92), strutMat);
+    swing.position.set(sx * 0.38, 0.44, 0.86);
+    swing.rotation.x = -0.14;
+    g.add(swing);
+  }
+
+  // 7. Hubbed wheels with cyan inner glow rings
+  const tireMat = std(0x232834, { metalness: 0.25, roughness: 0.78 });
+  const rimMat = basic(accentColor);
+  const wheelConfigs = [
+    { z: -1.28, y: 0.44, r: 0.5, w: 0.48 },
+    { z: 1.24, y: 0.42, r: 0.46, w: 0.44 },
+  ];
+
+  for (const wc of wheelConfigs) {
+    const wg = new THREE.Group();
+    wg.position.set(0, wc.y, wc.z);
+
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(wc.r, wc.r, wc.w, 24), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    wg.add(tire);
+
+    for (const sx of [-1, 1]) {
+      const innerRim = new THREE.Mesh(new THREE.TorusGeometry(wc.r * 0.74, 0.035, 8, 28), rimMat);
+      innerRim.rotation.y = Math.PI / 2;
+      innerRim.position.x = sx * (wc.w * 0.46);
+      wg.add(innerRim);
+
+      const outerLip = new THREE.Mesh(new THREE.TorusGeometry(wc.r * 0.88, 0.04, 8, 28), strutMat);
+      outerLip.rotation.y = Math.PI / 2;
+      outerLip.position.x = sx * (wc.w * 0.51);
+      wg.add(outerLip);
+
+      for (let s = 0; s < 3; s++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, wc.r * 0.72, 0.13), strutMat);
+        const angle = (s * Math.PI * 2) / 3 + 0.35;
+        spoke.position.set(sx * (wc.w * 0.44), Math.cos(angle) * wc.r * 0.36, Math.sin(angle) * wc.r * 0.36);
+        spoke.rotation.x = -angle;
+        wg.add(spoke);
+      }
+    }
+
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, wc.w + 0.08, 14), strutMat);
+    hub.rotation.z = Math.PI / 2;
+    wg.add(hub);
+
+    g.add(wg);
+  }
+
+  // 8. Exhaust glow + optional rider + under-glow
+  const exGlow = glowSprite(accentColor, 0.9, 0.85);
+  exGlow.position.set(0, 0.32, 1.55);
+  g.add(exGlow);
+
+  const ug = glowPlane(accentColor, 2.2, 3.6, 0.45);
+  ug.position.y = -0.08;
+  g.add(ug);
+
+  if (withRider) g.add(buildRider(accentColor));
   g.userData.exGlow = exGlow;
   g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return g;
