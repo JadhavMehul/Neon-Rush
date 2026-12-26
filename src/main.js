@@ -9,7 +9,7 @@ import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { HUD } from './hud.js';
 import { Game } from './game.js';
-import { buildBike, buildGarage, disposeObject } from './models.js';
+import { buildBike, buildGarage, disposeObject, loadBikeModel } from './models.js';
 import {
   BIKES, STAT_NAMES, MAX_STAT_UPGRADE, statUpgradeCost, SHOP_ITEMS, shopCost, Save, bikeById, AD_ENERGY, AD_COOLDOWN_MS,
 } from './data.js';
@@ -425,6 +425,7 @@ Input.bindTouchButton($('tBrake'), 'brake');
   bindSettings();
   applyQuality();
   await document.fonts.ready.catch(() => {});
+  await loadBikeModel().catch((e) => console.warn('Bike GLB failed to load, using procedural bike', e));
   fill.style.width = '70%';
   showLobbyBike(bikeById(Save.d.bike));
   // warm up shaders for both scenes so the first race starts without hitches

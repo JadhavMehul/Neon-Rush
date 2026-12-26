@@ -2,6 +2,66 @@
 import * as THREE from 'three';
 import { Tex } from './textures.js';
 import { HALF_W, OUTER } from './track.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import bikeGlbUrl from '../assets/Tron Lught Cycle/Tron_Motorcycle.glb?url';
+
+// ---------------- GLB bike model ----------------
+// Loaded once at startup; buildBike() clones it (geometry shared, materials swapped per bike).
+const BIKE_LENGTH = 3.0; // matches the procedural bike's footprint
+let bikeTemplate = null;
+
+export async function loadBikeModel() {
+  if (bikeTemplate) return bikeTemplate;
+  const gltf = await new GLTFLoader().loadAsync(bikeGlbUrl);
+  const model = gltf.scene;
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const s = BIKE_LENGTH / size.z;
+  const center = box.getCenter(new THREE.Vector3());
+  // centre on x/z, wheels on the ground (y = 0). Model's front already points to -z.
+  model.scale.multiplyScalar(s);
+  model.position.set(-center.x * s, -box.min.y * s, -center.z * s).add(model.position.clone().multiplyScalar(s));
+  const t = new THREE.Group();
+  t.add(model);
+  t.traverse((o) => {
+    if (o.isMesh) {
+      o.geometry.userData.shared = true; // keep disposeObject from freeing the template's geometry
+      o.userData.neon = o.material?.name === 'Blue Neon';
+    }
+  });
+  t.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(t);
+  t.userData.size = b.getSize(new THREE.Vector3());
+  t.userData.rearZ = b.max.z;
+  bikeTemplate = t;
+  return t;
+}
+
+function buildGlbBike(def, withRider) {
+  const g = new THREE.Group();
+  const neonColor = def.color ?? 0x19e6ff;
+  const accentColor = def.accent ?? 0x5ff5ff;
+  const bodyMat = std(0x161a26, { metalness: 0.85, roughness: 0.28 });
+  const neonMat = basic(neonColor);
+  const model = bikeTemplate.clone(true);
+  model.traverse((o) => { if (o.isMesh) o.material = o.userData.neon ? neonMat : bodyMat; });
+  g.add(model);
+
+  const { size, rearZ } = bikeTemplate.userData;
+  const exGlow = glowSprite(accentColor, 0.9, 0.85);
+  exGlow.position.set(0, size.y * 0.4, rearZ + 0.1);
+  g.add(exGlow);
+
+  const ug = glowPlane(neonColor, 2.2, 3.6, 0.45);
+  ug.position.y = -0.08;
+  g.add(ug);
+
+  if (withRider) g.add(buildRider(accentColor));
+  g.userData.exGlow = exGlow;
+  g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
 
 const matCache = {};
 function std(color, opts = {}) {
@@ -68,6 +128,7 @@ export function buildRider(color) {
 }
 
 export function buildBike(def, withRider = false) {
+  if (bikeTemplate) return buildGlbBike(def, withRider);
   const g = new THREE.Group();
   const bodyColor = def.color ?? 0xd47a44;
   const accentColor = def.accent ?? 0x5ff5ff;
@@ -521,7 +582,7 @@ export function buildGate(zone, theme) {
 export function disposeObject(o) {
   o.traverse((c) => {
     if (c.isMesh || c.isSprite) {
-      if (c.geometry && c.geometry !== RING_GEO && c.geometry !== RING_INNER_GEO && c.geometry !== IND_GEO) c.geometry.dispose();
+      if (c.geometry && !c.geometry.userData.shared && c.geometry !== RING_GEO && c.geometry !== RING_INNER_GEO && c.geometry !== IND_GEO) c.geometry.dispose();
     }
   });
 }
